@@ -225,6 +225,10 @@ def test_markdown_plan_is_carried_as_prose_not_flattened_into_steps():
     assert events[0].steps == []
 
 
+@pytest.mark.skipif(
+    not hasattr(s, "PlanUpdateFile"),
+    reason="agent-client-protocol 1.1 folded the file plan into markdown's path",
+)
 def test_file_plan_is_carried_as_a_pointer():
     update = s.AgentPlanContentUpdate(
         session_update="plan_update",

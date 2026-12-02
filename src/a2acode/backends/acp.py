@@ -244,15 +244,18 @@ def prompt_blocks(
 def _plan_content(plan: object) -> Plan:
     """Map the plan-content union onto one Plan.
 
-    Only the ``items`` variant carries per-entry status; the other two are the
+    Only the ``items`` variant carries per-entry status; the others are the
     agent's own prose or a file it keeps the plan in, carried as-is rather than
-    flattened into steps with invented states.
+    flattened into steps with invented states. The ``file`` variant exists only
+    before agent-client-protocol 1.1, which folded it into ``markdown`` as an
+    optional ``path`` beside the content to display.
     """
     if isinstance(plan, s.PlanUpdateItems):
         return Plan(steps=_steps(plan.entries))
     if isinstance(plan, s.PlanUpdateMarkdown):
         return Plan(markdown=plan.content)
-    if isinstance(plan, s.PlanUpdateFile):
+    file_variant = getattr(s, "PlanUpdateFile", None)
+    if file_variant is not None and isinstance(plan, file_variant):
         return Plan(uri=plan.uri)
     return Plan()
 
