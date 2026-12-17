@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import AsyncExitStack, suppress
+from pathlib import Path
 
 import pytest
 from acp import schema as s
@@ -236,9 +237,33 @@ def test_markdown_plan_keeps_the_file_it_lives_in():
             type="markdown", plan_id="p1", content="# do it", path="/tmp/plan.md"
         ),
     )
-    assert list(events_from_update(update)) == [
-        Plan(markdown="# do it", uri="file:///tmp/plan.md")
-    ]
+    events = list(events_from_update(update, Path("/tmp")))
+    assert events == [Plan(markdown="# do it", uri="plan.md")]
+
+
+@pytest.mark.skipif(
+    "path" not in s.PlanUpdateMarkdown.model_fields,
+    reason="the markdown plan's path arrived in agent-client-protocol 1.1",
+)
+@pytest.mark.parametrize(
+    ("path", "shown"),
+    [
+        ("/work/repo/.plans/p.md", ".plans/p.md"),
+        ("/home/me/.claude/plans/p.md", "p.md"),
+        ("/work/repo/../other/p.md", "p.md"),
+        ("plans/p.md", ""),
+        ("/work/repo/p\n# injected.md", ""),
+    ],
+)
+def test_markdown_plan_path_does_not_leak_the_server_filesystem(path, shown):
+    update = s.AgentPlanContentUpdate(
+        session_update="plan_update",
+        plan=s.PlanUpdateMarkdown(
+            type="markdown", plan_id="p1", content="# do it", path=path
+        ),
+    )
+    events = list(events_from_update(update, Path("/work/repo")))
+    assert events == [Plan(markdown="# do it", uri=shown)]
 
 
 @pytest.mark.skipif(
