@@ -315,6 +315,10 @@ def _render_plan(plan: Plan) -> str:
     reason to watch a plan at all.
     """
     if plan.markdown:
+        if plan.uri:
+            return (
+                f"{plan.markdown.rstrip()}\n\nThe agent keeps this plan in {plan.uri}\n"
+            )
         return plan.markdown
     if plan.uri:
         return f"The agent keeps its plan in {plan.uri}\n"

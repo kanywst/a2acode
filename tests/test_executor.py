@@ -250,6 +250,15 @@ async def test_pump_renders_a_markdown_plan_verbatim():
     assert updater.artifacts == [("plan", "# rewrite the parser\n")]
 
 
+async def test_pump_shows_a_markdown_plan_with_the_file_it_lives_in():
+    updater = await _pump_events(
+        Plan(markdown="# rewrite\n", uri="file:///tmp/plan.md")
+    )
+    body = updater.artifacts[0][1]
+    assert body.startswith("# rewrite\n")
+    assert "file:///tmp/plan.md" in body
+
+
 async def test_pump_points_at_a_plan_the_agent_keeps_in_a_file():
     updater = await _pump_events(Plan(uri="file:///tmp/plan.md"))
     assert "file:///tmp/plan.md" in updater.artifacts[0][1]

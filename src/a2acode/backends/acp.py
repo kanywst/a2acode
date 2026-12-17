@@ -109,7 +109,9 @@ _AGENTS: dict[str, tuple[str, tuple[str, ...]]] = {
 }
 
 
-def events_from_update(update: object) -> Iterator[BackendEvent]:
+def events_from_update(
+    update: object, cwd: Path | None = None
+) -> Iterator[BackendEvent]:
     """Map one ACP ``session/update`` to normalized backend events.
 
     Pure and side-effect free so the translation can be unit tested without a
@@ -140,7 +142,7 @@ def events_from_update(update: object) -> Iterator[BackendEvent]:
     elif isinstance(update, s.AgentPlanUpdate):
         yield Plan(steps=_steps(update.entries))
     elif isinstance(update, s.AgentPlanContentUpdate):
-        yield _plan_content(update.plan)
+        yield _plan_content(update.plan, cwd)
     elif isinstance(update, s.CurrentModeUpdate):
         yield Notice(text=f"the agent switched to {update.current_mode_id} mode")
     elif isinstance(update, s.SessionInfoUpdate) and update.title:
@@ -241,23 +243,46 @@ def prompt_blocks(
     return [text, *images]
 
 
-def _plan_content(plan: object) -> Plan:
+def _plan_content(plan: object, cwd: Path | None = None) -> Plan:
     """Map the plan-content union onto one Plan.
 
     Only the ``items`` variant carries per-entry status; the others are the
     agent's own prose or a file it keeps the plan in, carried as-is rather than
     flattened into steps with invented states. The ``file`` variant exists only
     before agent-client-protocol 1.1, which folded it into ``markdown`` as an
-    optional ``path`` beside the content to display.
+    optional ``path`` beside the content to display; that path is kept as
+    ``uri`` next to the markdown.
     """
     if isinstance(plan, s.PlanUpdateItems):
         return Plan(steps=_steps(plan.entries))
     if isinstance(plan, s.PlanUpdateMarkdown):
-        return Plan(markdown=plan.content)
+        # agent-client-protocol 1.1+: the file the plan lives in, if any.
+        path = getattr(plan, "path", None) or ""
+        return Plan(markdown=plan.content, uri=_plan_file(path, cwd))
     file_variant = getattr(s, "PlanUpdateFile", None)
     if file_variant is not None and isinstance(plan, file_variant):
         return Plan(uri=plan.uri)
     return Plan()
+
+
+def _plan_file(path: str, cwd: Path | None) -> str:
+    """Name the plan file without handing the caller the server's filesystem.
+
+    The caller cannot open a path on this machine, and an absolute one gives
+    away the home directory and workspace layout. Inside the workspace the
+    path is shown relative to it, elsewhere only the file name. The path is
+    agent text, so a relative one (the spec requires absolute) or one carrying
+    control characters is dropped rather than echoed.
+    """
+    if not path or any(ord(c) < 0x20 or c == "\x7f" for c in path):
+        return ""
+    p = Path(path)
+    if not p.is_absolute():
+        return ""
+    p = Path(os.path.normpath(p))
+    if cwd is not None and p.is_relative_to(cwd):
+        return p.relative_to(cwd).as_posix()
+    return p.name
 
 
 def _steps(entries: Sequence[s.PlanEntry]) -> list[PlanStep]:
@@ -499,7 +524,7 @@ class _BridgeClient(Client):
             if isinstance(update, s.UsageUpdate) and update.cost is not None:
                 self.cost_usd = update.cost.amount
             for folded in self._tool_calls.feed(update):
-                for event in events_from_update(folded):
+                for event in events_from_update(folded, self._cwd):
                     await self._session.emit(event)
 
     async def flush_tool_calls(self) -> None:
@@ -508,7 +533,7 @@ class _BridgeClient(Client):
             if self._session is None:
                 return
             for update in self._tool_calls.flush():
-                for event in events_from_update(update):
+                for event in events_from_update(update, self._cwd):
                     await self._session.emit(event)
 
     async def request_permission(
