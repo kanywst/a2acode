@@ -80,8 +80,8 @@ class Plan:
 
     Reported by replacement rather than by delta, so a consumer renders the
     latest one instead of accumulating them. A plan is either a step list, free
-    markdown, or a pointer to a file the agent keeps it in — whichever the agent
-    chose; the other fields stay empty.
+    markdown, or a pointer to a file the agent keeps it in, whichever the agent
+    chose. Markdown can also carry the file it was read from in ``uri``.
     """
 
     steps: list[PlanStep] = field(default_factory=list)

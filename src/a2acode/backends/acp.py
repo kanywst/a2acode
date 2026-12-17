@@ -248,12 +248,17 @@ def _plan_content(plan: object) -> Plan:
     agent's own prose or a file it keeps the plan in, carried as-is rather than
     flattened into steps with invented states. The ``file`` variant exists only
     before agent-client-protocol 1.1, which folded it into ``markdown`` as an
-    optional ``path`` beside the content to display.
+    optional ``path`` beside the content to display; that path is kept as
+    ``uri`` next to the markdown.
     """
     if isinstance(plan, s.PlanUpdateItems):
         return Plan(steps=_steps(plan.entries))
     if isinstance(plan, s.PlanUpdateMarkdown):
-        return Plan(markdown=plan.content)
+        # agent-client-protocol 1.1+: the file the plan lives in, if any.
+        path = getattr(plan, "path", None) or ""
+        if path and Path(path).is_absolute():
+            path = Path(path).as_uri()
+        return Plan(markdown=plan.content, uri=path)
     file_variant = getattr(s, "PlanUpdateFile", None)
     if file_variant is not None and isinstance(plan, file_variant):
         return Plan(uri=plan.uri)

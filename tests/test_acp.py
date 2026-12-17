@@ -226,6 +226,22 @@ def test_markdown_plan_is_carried_as_prose_not_flattened_into_steps():
 
 
 @pytest.mark.skipif(
+    "path" not in s.PlanUpdateMarkdown.model_fields,
+    reason="the markdown plan's path arrived in agent-client-protocol 1.1",
+)
+def test_markdown_plan_keeps_the_file_it_lives_in():
+    update = s.AgentPlanContentUpdate(
+        session_update="plan_update",
+        plan=s.PlanUpdateMarkdown(
+            type="markdown", plan_id="p1", content="# do it", path="/tmp/plan.md"
+        ),
+    )
+    assert list(events_from_update(update)) == [
+        Plan(markdown="# do it", uri="file:///tmp/plan.md")
+    ]
+
+
+@pytest.mark.skipif(
     not hasattr(s, "PlanUpdateFile"),
     reason="agent-client-protocol 1.1 folded the file plan into markdown's path",
 )
