@@ -29,6 +29,7 @@ _AGENT_CARD_NAMES = {
     "claude": "Claude Code",
     "gemini": "Gemini CLI",
     "codex": "Codex",
+    "rovo": "Rovo CLI",
 }
 
 
@@ -104,7 +105,7 @@ def serve(
     agent: str = typer.Option(
         "claude",
         help="ACP agent the 'acp' backend fronts: 'claude', 'gemini', 'codex', "
-        "or any agent reachable via --agent-command.",
+        "'rovo', or any agent reachable via --agent-command.",
     ),
     agent_command: str | None = typer.Option(
         None,
