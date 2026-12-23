@@ -26,7 +26,7 @@ parked-across-two-execute-calls behavior the Claude backend gets through
 canceller sends ``session/cancel`` so the agent ends the turn itself.
 
 An agent subprocess is kept alive per A2A context rather than per turn. Spawning
-one costs a process launch (``npx ...``) plus an ACP handshake plus a
+one costs a process launch plus an ACP handshake plus a
 ``session/load``, all of which a follow-up turn in the same conversation can
 skip entirely by talking to the process that already holds it.
 
@@ -100,12 +100,12 @@ _TERMINAL = ("completed", "failed")
 
 # How to launch each known ACP agent adapter as a subprocess. A preset is just a
 # default command; pass an explicit ``command``/``args`` to drive any other ACP
-# agent (or a pinned/locally installed adapter). All three go through npx so a
-# preset needs nothing installed beyond Node and the agent's own credential.
+# agent (or a pinned/locally installed adapter). Rovo speaks ACP directly.
 _AGENTS: dict[str, tuple[str, tuple[str, ...]]] = {
     "claude": ("npx", ("-y", "@zed-industries/claude-agent-acp")),
     "gemini": ("npx", ("-y", "@google/gemini-cli", "--acp")),
     "codex": ("npx", ("-y", "@zed-industries/codex-acp")),
+    "rovo": ("rovo", ("acp",)),
 }
 
 

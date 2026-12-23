@@ -55,15 +55,18 @@ ACP already standardizes the editor↔agent side and a dozen agents speak it; a2
 
 - Python 3.11+
 - [uv](https://docs.astral.sh/uv/)
-- An ACP agent adapter for the `acp` backend, launched as a subprocess. Every preset launches one with `npx`, so Node is the only prerequisite besides that agent's own credential:
+- An ACP agent for the `acp` backend, launched as a subprocess. The Claude, Codex and Gemini presets use Node's `npx`. Rovo runs the installed CLI directly.
 
 | `--agent` | Launches                            | Credential           |
 | --------- | ----------------------------------- | -------------------- |
 | `claude`  | `@zed-industries/claude-agent-acp`  | Anthropic API key    |
 | `codex`   | `@zed-industries/codex-acp`         | OpenAI credential    |
 | `gemini`  | `@google/gemini-cli --acp`          | Code Assist Standard or Enterprise |
+| `rovo`    | `rovo acp`                          | Rovo CLI sign-in     |
 
 Or point `--agent-command` at any other ACP agent.
+
+For `--agent rovo`, install [Atlassian Rovo CLI](https://community.atlassian.com/forums/discussion/3315222/introducing-rovo-cli-beta) on the server's `PATH`. Check that `rovo --help` lists `acp` and run `rovo` as the server user to sign in if prompted. The agent card identifies this preset as `Rovo CLI`.
 
 **On the `gemini` preset:** Google stopped serving the Gemini CLI to consumer accounts on 18 June 2026 — the individual Code Assist tier and AI Pro/Ultra access — and points them at Antigravity instead. A session on one of those fails with *"This client is no longer supported for Gemini Code Assist for individuals"*. This is not specific to ACP or to a2acode: it is the whole CLI, on those tiers. Organization Code Assist Standard and Enterprise subscriptions are unaffected, which is why the preset stays.
 
@@ -98,6 +101,7 @@ Swap the agent without touching anything else:
 
 ```bash
 uvx a2acode serve --agent gemini --cwd /path/to/project
+uvx a2acode serve --agent rovo --cwd /path/to/project
 uvx a2acode serve --agent-command "npx -y some-other-acp-agent"
 ```
 
@@ -136,7 +140,7 @@ See [Caller authentication](#caller-authentication) for what that check covers. 
 
 `/.well-known/agent-card.json` stays exempt from that check — discovery precedes the credential — which makes it the liveness and readiness probe. There is no separate health endpoint to configure.
 
-Two things worth knowing before deploying it. The image carries Node but not any ACP agent adapter, which the `acp` backend fetches with `npx` on the first run: an environment with no npm registry access needs its adapter baked into a layer of your own. And the mounted workspace is written as uid 1000, so pass `--user` if your project's files belong to someone else.
+Two things worth knowing before deploying it. The image carries Node. The `npx` presets fetch their adapters on the first run, so an environment with no npm registry access needs its adapter baked into a layer of your own. The image does not include Rovo CLI. And the mounted workspace is written as uid 1000, so pass `--user` if your project's files belong to someone else.
 
 ## Commands
 
@@ -156,7 +160,7 @@ An A2A message is not only text. A caller can attach the failing log, the patch 
 
 A backend turns a prompt into a stream of normalized events. Three ship today:
 
-- `acp` (default): drives any agent that speaks Zed's Agent Client Protocol as a subprocess. `--agent claude|gemini|codex` selects a launch preset; `--agent-command` drives any other ACP agent. This is the vendor-neutral path. The subprocess is kept alive per conversation, so a follow-up turn skips the process launch, the ACP handshake, and the session reload and talks straight to the agent that already holds the conversation.
+- `acp` (default): drives any agent that speaks Zed's Agent Client Protocol as a subprocess. `--agent claude|gemini|codex|rovo` selects a launch preset. `--agent-command` drives any other ACP agent. This is the vendor-neutral path. The subprocess is kept alive per conversation, so a follow-up turn skips the process launch, the ACP handshake, and the session reload and talks straight to the agent that already holds the conversation.
 - `claude`: drives Claude Code directly through the Claude Agent SDK, no subprocess. Install with `uv tool install 'a2acode[claude]'` (or `uv sync --extra claude` from a clone). Use it when you want the SDK-native path (e.g. `--max-budget-usd`) rather than ACP.
 - `echo`: no dependencies, mirrors the input. For wiring checks and tests.
 

@@ -141,3 +141,27 @@ def test_serve_log_names_the_preset(mock_run: MagicMock) -> None:
     result = runner.invoke(app, ["serve", "--agent", "codex"])
     assert result.exit_code == 0
     assert "backend=acp:codex " in result.output
+
+
+@pytest.mark.parametrize(
+    ("override", "command", "args", "card_name"),
+    [
+        ([], "rovo", ["acp"], "Rovo CLI"),
+        (
+            ["--agent-command", "python custom.py"],
+            "python",
+            ["custom.py"],
+            "Coding Agent",
+        ),
+    ],
+)
+def test_serve_rovo_preset_and_override(
+    override: list[str], command: str, args: list[str], card_name: str
+) -> None:
+    with patch("a2acode.server.build_app") as build, patch("a2acode.cli.uvicorn.run"):
+        result = runner.invoke(app, ["serve", "--agent", "rovo", *override])
+
+    assert result.exit_code == 0
+    backend = build.call_args.args[0]
+    assert (backend.command, backend.args) == (command, args)
+    assert build.call_args.kwargs["card_name"] == card_name
