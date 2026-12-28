@@ -5,6 +5,9 @@ updates:
     schedule:
       interval: "weekly"
     groups:
+      # A person merges the minors of these, so they do not hold up the rest.
+      protocol-libraries:
+        patterns: ["a2a-sdk*", "agent-client-protocol", "claude-agent-sdk"]
       python-dependencies:
         patterns: ["*"]
 
