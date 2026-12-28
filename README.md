@@ -55,12 +55,12 @@ ACP already standardizes the editor↔agent side and a dozen agents speak it; a2
 
 - Python 3.11+
 - [uv](https://docs.astral.sh/uv/)
-- An ACP agent for the `acp` backend, launched as a subprocess. The Claude, Codex and Gemini presets use Node's `npx`. Rovo runs the installed CLI directly.
+- An ACP agent for the `acp` backend, launched as a subprocess. The Claude, Codex and Gemini presets use Node's `npx`; the Claude adapter needs Node 22 or later. Rovo runs the installed CLI directly.
 
 | `--agent` | Launches                            | Credential           |
 | --------- | ----------------------------------- | -------------------- |
-| `claude`  | `@zed-industries/claude-agent-acp`  | Anthropic API key    |
-| `codex`   | `@zed-industries/codex-acp`         | OpenAI credential    |
+| `claude`  | `@agentclientprotocol/claude-agent-acp` | Anthropic API key    |
+| `codex`   | `@agentclientprotocol/codex-acp`    | OpenAI credential    |
 | `gemini`  | `@google/gemini-cli --acp`          | Code Assist Standard or Enterprise |
 | `rovo`    | `rovo acp`                          | Rovo CLI sign-in     |
 

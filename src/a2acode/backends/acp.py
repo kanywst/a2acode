@@ -102,9 +102,9 @@ _TERMINAL = ("completed", "failed")
 # default command; pass an explicit ``command``/``args`` to drive any other ACP
 # agent (or a pinned/locally installed adapter). Rovo speaks ACP directly.
 _AGENTS: dict[str, tuple[str, tuple[str, ...]]] = {
-    "claude": ("npx", ("-y", "@zed-industries/claude-agent-acp")),
+    "claude": ("npx", ("-y", "@agentclientprotocol/claude-agent-acp")),
     "gemini": ("npx", ("-y", "@google/gemini-cli", "--acp")),
-    "codex": ("npx", ("-y", "@zed-industries/codex-acp")),
+    "codex": ("npx", ("-y", "@agentclientprotocol/codex-acp")),
     "rovo": ("rovo", ("acp",)),
 }
 
