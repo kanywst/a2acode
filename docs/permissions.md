@@ -2,6 +2,8 @@
 
 When the agent asks for approval, the task pauses in the A2A `input-required` state. The caller decides, not the server. Read-only actions the agent already treats as safe run without a prompt.
 
+![The agent asks to run a command, the task pauses until the caller answers with the requestId, then the command runs and the task completes](../assets/permission-flow.svg)
+
 ## Approve or deny
 
 Reply on the same task:

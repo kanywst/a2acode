@@ -9,9 +9,7 @@ Let other agents call your coding agent. a2acode puts Claude Code, Codex, openco
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/kanywst/a2acode/blob/main/LICENSE)
 
-```text
-A2A caller  <── A2A ──>  a2acode  <── ACP ──>  Claude Code / Codex / opencode / ...
-```
+![Your agent sends a task to a2acode over A2A; a2acode drives the coding agent over ACP and sends back progress, diffs, approval requests, the answer, and the cost](https://raw.githubusercontent.com/kanywst/a2acode/main/assets/overview.svg)
 
 The caller gets more than the final text:
 

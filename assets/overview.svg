@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="350" viewBox="0 0 900 350" role="img" aria-labelledby="t d">
+<title id="t">a2acode sits between your agent and a coding agent</title>
+<desc id="d">Your agent talks to a2acode over A2A. a2acode talks to the coding agent over ACP: Claude Code, Codex, opencode, Gemini CLI, Rovo CLI, or any ACP agent. A task goes in. Progress and diffs come back, then an approval request. The caller allows or denies it, and the answer and cost come back.</desc>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;font-size:16px;fill:#1f2328}
+.h{font-size:19px;font-weight:600}.s{fill:#59636e}.a{fill:#b8451f;font-weight:600}
+.bg{fill:#fff;stroke:#d1d9e0}.b{fill:#f6f8fa;stroke:#d1d9e0}.m{fill:#fdf0ea;stroke:#e07a55;stroke-width:2}
+.l{stroke:#59636e;stroke-width:2}.la{stroke:#d4623a;stroke-width:2.5}.f{fill:#59636e}.fa{fill:#d4623a}.d{stroke:#afb8c1;stroke-width:1.5;stroke-dasharray:4 5}
+@media (prefers-color-scheme:dark){text{fill:#f0f6fc}.s{fill:#9198a1}.a{fill:#ff9d7a}
+.bg{fill:#0d1117;stroke:#3d444d}.b{fill:#151b23;stroke:#3d444d}.m{fill:#2d1b15;stroke:#e07a55}
+.l{stroke:#9198a1}.la{stroke:#f0805a}.f{fill:#9198a1}.fa{fill:#f0805a}.d{stroke:#59636e}}
+</style>
+<rect class="bg" x=".5" y=".5" width="899" height="349" rx="12"/>
+<rect class="b" x="20" y="24" width="170" height="302" rx="10"/>
+<rect class="m" x="365" y="24" width="170" height="302" rx="10"/>
+<rect class="b" x="710" y="24" width="170" height="302" rx="10"/>
+<text x="105" y="164" text-anchor="middle" class="h">Your agent</text>
+<text x="105" y="190" text-anchor="middle" class="s">any A2A client</text>
+<g transform="translate(412 118)"><path d="M20 -2q-2 -12 6 -16M56 -2q2 -12 -6 -16" fill="none" stroke="#e07a55" stroke-width="3" stroke-linecap="round"/><rect width="76" height="60" rx="14" fill="#e07a55"/><rect x="8" y="8" width="60" height="44" rx="8" fill="#3b4547"/><path d="M15 15l5 4l-5 4M23 24h7M21 36l5 -6l5 6M45 36l5 -6l5 6M32 41q6 6 12 0" fill="none" stroke="#a5e3bd" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="450" y="216" text-anchor="middle" class="h">a2acode</text>
+<text x="795" y="66" text-anchor="middle" class="h">Coding agent</text>
+<text x="795" y="110" text-anchor="middle">Claude Code</text>
+<text x="795" y="144" text-anchor="middle">Codex</text>
+<text x="795" y="178" text-anchor="middle">opencode</text>
+<text x="795" y="212" text-anchor="middle">Gemini CLI</text>
+<text x="795" y="246" text-anchor="middle">Rovo CLI</text>
+<text x="795" y="288" text-anchor="middle" class="s">any ACP agent</text>
+<text x="277.5" y="48" text-anchor="middle" class="h">A2A</text>
+<text x="622.5" y="48" text-anchor="middle" class="h">ACP</text>
+<path class="l" d="M198 100H349"/><path class="f" d="M357 100l-11 -6v12z"/><text x="277.5" y="91" text-anchor="middle">task</text>
+<path class="l" d="M543 100H694"/><path class="f" d="M702 100l-11 -6v12z"/><text x="622.5" y="91" text-anchor="middle">prompt</text>
+<path class="l" d="M357 152H206"/><path class="f" d="M198 152l11 -6v12z"/><text x="277.5" y="143" text-anchor="middle">progress, diffs</text>
+<path class="l" d="M702 152H551"/><path class="f" d="M543 152l11 -6v12z"/><text x="622.5" y="143" text-anchor="middle">tool calls, diffs</text>
+<path class="la" d="M357 204H206"/><path class="fa" d="M198 204l11 -6v12z"/><text x="277.5" y="195" text-anchor="middle" class="a">approval request</text>
+<path class="la" d="M702 204H551"/><path class="fa" d="M543 204l11 -6v12z"/><text x="622.5" y="195" text-anchor="middle" class="a">approval request</text>
+<path class="la" d="M198 256H349"/><path class="fa" d="M357 256l-11 -6v12z"/><text x="277.5" y="247" text-anchor="middle" class="a">allow or deny</text>
+<path class="la" d="M543 256H694"/><path class="fa" d="M702 256l-11 -6v12z"/><text x="622.5" y="247" text-anchor="middle" class="a">allow or deny</text>
+<path class="l" d="M357 308H206"/><path class="f" d="M198 308l11 -6v12z"/><text x="277.5" y="299" text-anchor="middle">answer, cost</text>
+<path class="l" d="M702 308H551"/><path class="f" d="M543 308l11 -6v12z"/><text x="622.5" y="299" text-anchor="middle">answer, cost</text>
+</svg>
