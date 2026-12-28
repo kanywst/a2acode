@@ -16,7 +16,7 @@ ACP maps almost one-to-one onto the backend event vocabulary:
     plan / plan_update           -> Plan (the agent's task list, by replacement)
     current_mode / session_info  -> Notice
     session/request_permission   -> PermissionRequest (the input-required pause)
-    PromptResponse + cost        -> Result (usage, cost, stop reason)
+    token_usage / usage_update   -> Result (usage, cost), with the stop reason
 
 The permission round trip lands exactly on the session seam: the agent calls
 back into the client's ``request_permission``, which awaits
@@ -52,6 +52,7 @@ from uuid import uuid4
 
 from acp import PROTOCOL_VERSION, Client, spawn_agent_process
 from acp import schema as s
+from acp.connection import StreamDirection, StreamEvent
 from acp.exceptions import RequestError
 
 from .attach import append_to_prompt
@@ -71,6 +72,7 @@ from .base import (
     ToolResult,
     ToolUse,
 )
+from .cost import SessionCosts
 from .diff import unified_diff
 from .session import BackendSession
 from .terminal import DEFAULT_OUTPUT_LIMIT, MAX_OUTPUT_LIMIT, Terminal, spawn
@@ -102,9 +104,9 @@ _TERMINAL = ("completed", "failed")
 # default command; pass an explicit ``command``/``args`` to drive any other ACP
 # agent (or a pinned/locally installed adapter). Rovo speaks ACP directly.
 _AGENTS: dict[str, tuple[str, tuple[str, ...]]] = {
-    "claude": ("npx", ("-y", "@zed-industries/claude-agent-acp")),
+    "claude": ("npx", ("-y", "@agentclientprotocol/claude-agent-acp")),
     "gemini": ("npx", ("-y", "@google/gemini-cli", "--acp")),
-    "codex": ("npx", ("-y", "@zed-industries/codex-acp")),
+    "codex": ("npx", ("-y", "@agentclientprotocol/codex-acp")),
     "rovo": ("rovo", ("acp",)),
 }
 
@@ -115,8 +117,8 @@ def events_from_update(
     """Map one ACP ``session/update`` to normalized backend events.
 
     Pure and side-effect free so the translation can be unit tested without a
-    live agent subprocess. ``usage_update`` yields nothing here; cost/usage is
-    folded into the terminal ``Result`` by the backend.
+    live agent subprocess. ``usage_update`` and ``token_usage`` yield nothing
+    here; cost/usage is folded into the terminal ``Result`` by the backend.
     """
     if isinstance(update, s.AgentMessageChunk):
         text = getattr(update.content, "text", None)
@@ -246,22 +248,15 @@ def prompt_blocks(
 def _plan_content(plan: object, cwd: Path | None = None) -> Plan:
     """Map the plan-content union onto one Plan.
 
-    Only the ``items`` variant carries per-entry status; the others are the
-    agent's own prose or a file it keeps the plan in, carried as-is rather than
-    flattened into steps with invented states. The ``file`` variant exists only
-    before agent-client-protocol 1.1, which folded it into ``markdown`` as an
-    optional ``path`` beside the content to display; that path is kept as
-    ``uri`` next to the markdown.
+    Only the ``items`` variant carries per-entry status; ``markdown`` is the
+    agent's own prose, carried as-is rather than flattened into steps with
+    invented states. A markdown plan may name the file it lives in; that path is
+    kept as ``uri`` next to the markdown.
     """
     if isinstance(plan, s.PlanUpdateItems):
         return Plan(steps=_steps(plan.entries))
     if isinstance(plan, s.PlanUpdateMarkdown):
-        # agent-client-protocol 1.1+: the file the plan lives in, if any.
-        path = getattr(plan, "path", None) or ""
-        return Plan(markdown=plan.content, uri=_plan_file(path, cwd))
-    file_variant = getattr(s, "PlanUpdateFile", None)
-    if file_variant is not None and isinstance(plan, file_variant):
-        return Plan(uri=plan.uri)
+        return Plan(markdown=plan.content, uri=_plan_file(plan.path or "", cwd))
     return Plan()
 
 
@@ -442,6 +437,28 @@ class _ToolCalls:
         yield start
 
 
+def _add_usage(total: s.Usage | None, call: s.Usage) -> s.Usage:
+    """Add one model call's tokens to the turn's running total.
+
+    Only ``total_tokens`` is required. A count that any call leaves out is left
+    out of the sum too, since a partial sum would read as the whole turn's.
+    """
+    if total is None:
+        return call
+
+    def add(a: int | None, b: int | None) -> int | None:
+        return None if a is None or b is None else a + b
+
+    return s.Usage(
+        total_tokens=total.total_tokens + call.total_tokens,
+        input_tokens=add(total.input_tokens, call.input_tokens),
+        output_tokens=add(total.output_tokens, call.output_tokens),
+        thought_tokens=add(total.thought_tokens, call.thought_tokens),
+        cached_read_tokens=add(total.cached_read_tokens, call.cached_read_tokens),
+        cached_write_tokens=add(total.cached_write_tokens, call.cached_write_tokens),
+    )
+
+
 class _BridgeClient(Client):
     """ACP client that forwards agent output onto a BackendSession.
 
@@ -455,7 +472,12 @@ class _BridgeClient(Client):
     dropped, there being no caller to route it to.
     """
 
-    def __init__(self, session: BackendSession | None = None, cwd: str = ".") -> None:
+    def __init__(
+        self,
+        session: BackendSession | None = None,
+        cwd: str = ".",
+        costs: SessionCosts | None = None,
+    ) -> None:
         self._session = session
         # The library hands each notification to its own task, so nothing but
         # this orders two updates against each other - and text chunks are only
@@ -467,7 +489,11 @@ class _BridgeClient(Client):
         # buggy or hostile agent can't reach arbitrary files via the capability
         # we advertise. ACP paths are absolute, but we still contain them.
         self._cwd = Path(cwd).resolve()
+        # What the turn has cost, or None while the agent has not said.
         self.cost_usd: float | None = None
+        self._costs = costs or SessionCosts()
+        self._token_usage: s.Usage | None = None
+        self._response_usage: s.Usage | None = None
         self._terminals: dict[str, Terminal] = {}
         self._tool_calls = _ToolCalls()
 
@@ -475,6 +501,8 @@ class _BridgeClient(Client):
         """Route this connection's output to ``session`` for one turn."""
         self._session = session
         self.cost_usd = None
+        self._token_usage = None
+        self._response_usage = None
         # Tool call ids belong to the turn that opened them.
         self._tool_calls = _ToolCalls()
 
@@ -519,13 +547,46 @@ class _BridgeClient(Client):
 
     async def session_update(self, session_id: str, update: Any, **_: Any) -> None:
         async with self._updates:
+            # Kept up even between turns, or what the agent reports there would
+            # be charged to the next one.
+            if isinstance(update, s.UsageUpdate) and update.cost is not None:
+                self._add_cost(session_id, update.cost)
             if self._session is None:
                 return
-            if isinstance(update, s.UsageUpdate) and update.cost is not None:
-                self.cost_usd = update.cost.amount
+            if isinstance(update, s.SessionUpdateTokenUsage):
+                self._token_usage = _add_usage(self._token_usage, update.usage)
             for folded in self._tool_calls.feed(update):
                 for event in events_from_update(folded, self._cwd):
                     await self._session.emit(event)
+
+    @property
+    def usage(self) -> dict[str, Any] | None:
+        """Tokens of the turn so far, or None if the agent reported none."""
+        usage = self._token_usage or self._response_usage
+        return usage.model_dump() if usage is not None else None
+
+    def observe(self, event: StreamEvent) -> None:
+        """Pick up the usage an older agent puts on its prompt response.
+
+        ACP 1.2 replaced that field with ``token_usage`` and the library drops
+        it while parsing, so it is only visible on the raw message.
+        """
+        if event.direction is not StreamDirection.INCOMING:
+            return
+        result = event.message.get("result")
+        if not isinstance(result, dict) or "stopReason" not in result:
+            return
+        if result.get("usage") is not None:
+            # Not part of the protocol any more, so nothing vouches for its shape.
+            with suppress(ValueError):
+                self._response_usage = s.Usage.model_validate(result["usage"])
+
+    def _add_cost(self, session_id: str, cost: s.Cost) -> None:
+        """Charge the turn with what the session's running cost grew by."""
+        if cost.currency.upper() != "USD":
+            return
+        grown = self._costs.grown(session_id, cost.amount)
+        self.cost_usd = round((self.cost_usd or 0.0) + grown, 10)
 
     async def flush_tool_calls(self) -> None:
         """Emit whatever a tool call did say, for one that never went further."""
@@ -755,6 +816,7 @@ class ACPBackend:
         # GEMINI_API_KEY, ...) it needs to authenticate.
         self.env = {**os.environ, **(env or {})}
         self._agents: dict[str, _Agent] = {}
+        self._costs = SessionCosts()
         # Serializes lookup, eviction, and spawning, so two concurrent first
         # turns in one context cannot each launch their own process.
         self._pool_lock = asyncio.Lock()
@@ -772,7 +834,6 @@ class ACPBackend:
                     )
                 )
             async with agent.lock:
-                agent.client.bind(session)
                 try:
                     await self._run_turn(agent, session, request)
                 except BaseException:
@@ -810,6 +871,9 @@ class ACPBackend:
         self, agent: _Agent, session: BackendSession, request: RunRequest
     ) -> None:
         session_id = await self._open_session(agent, request, session)
+        # Bound only now: session/load replays the conversation as updates, and
+        # none of that is this turn's output.
+        agent.client.bind(session)
         # So an A2A cancel ends the turn cleanly instead of killing the process
         # from under whatever tool was mid-flight.
         session.set_canceller(lambda: agent.conn.cancel(session_id=session_id))
@@ -827,7 +891,7 @@ class ACPBackend:
                 cost_usd=agent.client.cost_usd,
                 # ACP reports no turn count; its usage is token-based.
                 num_turns=None,
-                usage=response.usage.model_dump() if response.usage else None,
+                usage=agent.client.usage,
                 stop_reason=response.stop_reason,
             )
         )
@@ -874,11 +938,10 @@ class ACPBackend:
 
     async def _spawn(self) -> _Agent:
         """Launch an agent subprocess and complete the ACP handshake."""
-        # The ACP Client base declares terminal/* and ext_* with empty bodies as
-        # optional overrides; we advertise no terminal capability, so the agent
-        # never calls them. mypy reads the empty bodies as abstract, hence the
-        # scoped ignore.
-        client = _BridgeClient(cwd=self.cwd)  # type: ignore[abstract]
+        # The ACP Client base declares its optional methods with empty bodies,
+        # which mypy reads as abstract, hence the scoped ignore. The library
+        # answers "method not found" for the ones left out here.
+        client = _BridgeClient(cwd=self.cwd, costs=self._costs)  # type: ignore[abstract]
         stack = AsyncExitStack()
         try:
             conn, process = await stack.enter_async_context(
@@ -888,6 +951,7 @@ class ACPBackend:
                     *self.args,
                     env=self.env,
                     cwd=self.cwd,
+                    observers=[client.observe],
                 )
             )
             init = await conn.initialize(
@@ -897,6 +961,10 @@ class ACPBackend:
                         read_text_file=True, write_text_file=True
                     ),
                     terminal=True,
+                    # An agent may only send ``token_usage`` to a client that asks.
+                    session=s.ClientSessionCapabilities(
+                        token_usage=s.TokenUsageCapabilities()
+                    ),
                 ),
             )
         except BaseException:

@@ -486,3 +486,45 @@ async def test_a_denied_question_carries_the_callers_words(monkeypatch):
         pass
 
     assert _FakeClient.results[-1].message == "stop asking"
+
+
+async def test_a_resumed_turn_is_charged_only_for_itself(monkeypatch):
+    totals = iter((0.2, 0.3, None))
+
+    class _Client:
+        def __init__(self, options):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return None
+
+        async def query(self, prompt):
+            return None
+
+        async def receive_response(self):
+            yield ResultMessage(
+                subtype="success",
+                duration_ms=1,
+                duration_api_ms=1,
+                is_error=False,
+                num_turns=1,
+                session_id="s1",
+                total_cost_usd=next(totals),
+            )
+
+    monkeypatch.setattr(claude_mod, "ClaudeSDKClient", _Client)
+    backend = ClaudeBackend()
+
+    costs = []
+    for resume in (None, "s1", "s1"):
+        session = BackendSession()
+        request = RunRequest(prompt="hi", context_id="c", resume=resume)
+        session.start(lambda s, r=request: backend.drive(s, r))
+        costs += [e.cost_usd async for e in session.drain() if isinstance(e, Result)]
+        await session.close()
+
+    # Claude reports the session's total, 0.3 by the second turn.
+    assert costs == [0.2, 0.1, None]

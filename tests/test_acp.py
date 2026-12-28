@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from acp import schema as s
+from acp.connection import StreamDirection, StreamEvent
 from acp_blocks import (
     image_block,
     plan_entry,
@@ -226,10 +227,6 @@ def test_markdown_plan_is_carried_as_prose_not_flattened_into_steps():
     assert events[0].steps == []
 
 
-@pytest.mark.skipif(
-    "path" not in s.PlanUpdateMarkdown.model_fields,
-    reason="the markdown plan's path arrived in agent-client-protocol 1.1",
-)
 def test_markdown_plan_keeps_the_file_it_lives_in():
     update = s.AgentPlanContentUpdate(
         session_update="plan_update",
@@ -241,10 +238,6 @@ def test_markdown_plan_keeps_the_file_it_lives_in():
     assert events == [Plan(markdown="# do it", uri="plan.md")]
 
 
-@pytest.mark.skipif(
-    "path" not in s.PlanUpdateMarkdown.model_fields,
-    reason="the markdown plan's path arrived in agent-client-protocol 1.1",
-)
 @pytest.mark.parametrize(
     ("path", "shown"),
     [
@@ -264,18 +257,6 @@ def test_markdown_plan_path_does_not_leak_the_server_filesystem(path, shown):
     )
     events = list(events_from_update(update, Path("/work/repo")))
     assert events == [Plan(markdown="# do it", uri=shown)]
-
-
-@pytest.mark.skipif(
-    not hasattr(s, "PlanUpdateFile"),
-    reason="agent-client-protocol 1.1 folded the file plan into markdown's path",
-)
-def test_file_plan_is_carried_as_a_pointer():
-    update = s.AgentPlanContentUpdate(
-        session_update="plan_update",
-        plan=s.PlanUpdateFile(type="file", plan_id="p1", uri="file:///tmp/plan.md"),
-    )
-    assert list(events_from_update(update)) == [Plan(uri="file:///tmp/plan.md")]
 
 
 def test_thought_chunk_maps_to_a_thought():
@@ -313,6 +294,11 @@ def test_session_title_becomes_a_notice_and_an_untitled_one_does_not():
 
 def test_usage_update_yields_nothing():
     update = s.UsageUpdate(session_update="usage_update", used=10, size=100)
+    assert list(events_from_update(update)) == []
+
+
+def test_token_usage_yields_nothing():
+    update = s.SessionUpdateTokenUsage(usage=s.Usage(total_tokens=10))
     assert list(events_from_update(update)) == []
 
 
@@ -1045,17 +1031,105 @@ async def test_a_failed_turn_retires_its_agent(monkeypatch):
     assert not backend._agents["c"].usable
 
 
+def _cost(amount: float, currency: str = "USD") -> s.UsageUpdate:
+    return s.UsageUpdate(
+        session_update="usage_update",
+        used=10,
+        size=100,
+        cost=s.Cost(amount=amount, currency=currency),
+    )
+
+
 @pytest.mark.asyncio
-async def test_session_update_captures_cost():
+async def test_a_turn_is_charged_what_the_session_cost_grew_by():
+    session = _FakeSession(PermissionDecision(request_id="x", allow=True))
+    client = _BridgeClient()  # type: ignore[abstract]
+    client.bind(session)  # type: ignore[arg-type]
+    assert client.cost_usd is None
+
+    await client.session_update("sess", _cost(0.3))
+    await client.session_update("sess", _cost(0.42))
+    assert client.cost_usd == 0.42
+
+    # Reported between turns, so it is nobody's.
+    await client.unbind()
+    await client.session_update("sess", _cost(0.5))
+
+    client.bind(session)  # type: ignore[arg-type]
+    assert client.cost_usd is None
+    await client.session_update("sess", _cost(0.6))
+    assert client.cost_usd == 0.1
+
+    # Lower than before: the agent started counting again.
+    await client.session_update("sess", _cost(0.05))
+    assert client.cost_usd == 0.15
+
+
+@pytest.mark.asyncio
+async def test_a_new_session_starts_its_cost_from_nothing():
+    session = _FakeSession(PermissionDecision(request_id="x", allow=True))
+    client = _BridgeClient(session)  # type: ignore[arg-type,abstract]
+    await client.session_update("sess-1", _cost(0.4))
+
+    client.bind(session)  # type: ignore[arg-type]
+    await client.session_update("sess-2", _cost(0.7))
+    assert client.cost_usd == 0.7
+
+
+@pytest.mark.parametrize("agent", ["claude", "codex"])
+def test_presets_launch_the_maintained_adapters(agent):
+    # The @zed-industries packages are deprecated and never send token_usage.
+    package = ACPBackend(agent=agent).args[-1]
+    assert package.startswith("@agentclientprotocol/")
+
+
+@pytest.mark.asyncio
+async def test_a_cost_in_another_currency_is_not_reported_as_dollars():
+    session = _FakeSession(PermissionDecision(request_id="x", allow=True))
+    client = _BridgeClient(session)  # type: ignore[arg-type,abstract]
+    await client.session_update("sess", _cost(3.0, "credits"))
+    assert client.cost_usd is None
+
+
+@pytest.mark.parametrize(
+    ("result", "total"),
+    [
+        ({"stopReason": "end_turn", "usage": {"totalTokens": 9}}, 9),
+        ({"stopReason": "end_turn", "usage": {"tokens": "many"}}, None),
+        ({"stopReason": "end_turn", "usage": None}, None),
+        ({"stopReason": "end_turn"}, None),
+        ({"usage": {"totalTokens": 9}}, None),
+        (None, None),
+    ],
+)
+def test_usage_is_read_off_an_older_agents_prompt_response(result, total):
+    client = _BridgeClient()  # type: ignore[abstract]
+    message = {"jsonrpc": "2.0", "id": 1, "result": result}
+    client.observe(StreamEvent(StreamDirection.INCOMING, message))
+    assert (client.usage and client.usage["total_tokens"]) == total
+
+    client.bind(_Emitting())  # type: ignore[arg-type]
+    assert client.usage is None
+
+
+async def test_token_usage_adds_up_within_a_turn_and_starts_over_in_the_next():
     session = _FakeSession(PermissionDecision(request_id="x", allow=True))
     client = _BridgeClient(session)  # type: ignore[arg-type]
-    await client.session_update(
-        "sess",
-        s.UsageUpdate(
-            session_update="usage_update",
-            used=10,
-            size=100,
-            cost=s.Cost(amount=0.42, currency="USD"),
-        ),
+    assert client.usage is None
+
+    calls = (
+        s.Usage(total_tokens=30, input_tokens=20, output_tokens=10, thought_tokens=4),
+        s.Usage(total_tokens=12, input_tokens=5, output_tokens=7),
     )
-    assert client.cost_usd == 0.42
+    for usage in calls:
+        await client.session_update("sess", s.SessionUpdateTokenUsage(usage=usage))
+
+    assert client.usage is not None
+    assert client.usage["total_tokens"] == 42
+    assert client.usage["input_tokens"] == 25
+    assert client.usage["output_tokens"] == 17
+    # The second call left it out, so a sum would only cover the first.
+    assert client.usage["thought_tokens"] is None
+
+    client.bind(session)  # type: ignore[arg-type]
+    assert client.usage is None
