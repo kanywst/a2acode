@@ -1,10 +1,12 @@
 name: Dependabot auto-merge
 
 # Merges patch and minor updates once the workflows on the pull request have passed.
-# Major updates, 0.x minors and changes under .github/ are left for a person.
+# Major updates, 0.x minors, the protocol libraries and changes under .github/ are
+# left for a person.
 on:
   workflow_run:
     # Every workflow that runs on pull requests. The last one to finish merges.
+    # Claude review skips Dependabot, so it is not in REQUIRED below.
     workflows:
       - CI
       - Claude review
@@ -59,13 +61,14 @@ jobs:
             }]' <<<"$commits")
           [ "$(jq length <<<"$deps")" -gt 0 ] || skip "PR #$pr does not say what it updates"
 
-          # A 0.x minor may break its users. So may a minor of the protocol libraries,
-          # which carry the permission prompts and are mostly mocked in the tests.
+          # A 0.x minor may break its users. The protocol libraries carry the permission
+          # prompts and are mostly mocked in the tests, so a person takes even their
+          # patches: claude-agent-sdk ships nearly everything as one.
           manual=$(jq -r --arg updates "$UPDATES" '.[] | select((
-              .type == "patch" or (
-                .type == "minor" and ($updates | contains("minor")) and
-                (.version | test("^v?[1-9]")) and
-                (.name | test("^(a2a-sdk|agent-client-protocol|claude-agent-sdk)(\\[|$)") | not))
+              (.name | test("^(a2a-sdk|agent-client-protocol|claude-agent-sdk)(\\[|$)") | not) and (
+                .type == "patch" or (
+                  .type == "minor" and ($updates | contains("minor")) and
+                  (.version | test("^v?[1-9]"))))
             ) | not) | "\(.name) \(.version) (\(.type))"' <<<"$deps")
           [ -z "$manual" ] || skip "a person decides on PR #$pr: $manual"
 
