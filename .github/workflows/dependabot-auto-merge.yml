@@ -59,13 +59,13 @@ jobs:
             }]' <<<"$commits")
           [ "$(jq length <<<"$deps")" -gt 0 ] || skip "PR #$pr does not say what it updates"
 
-          # A 0.x minor may break its users, and an OPA minor may change how policies
-          # evaluate. golang.org/x stays at 0.x but keeps compatibility.
+          # A 0.x minor may break its users. So may a minor of the protocol libraries,
+          # which carry the permission prompts and are mostly mocked in the tests.
           manual=$(jq -r --arg updates "$UPDATES" '.[] | select((
               .type == "patch" or (
                 .type == "minor" and ($updates | contains("minor")) and
-                .name != "github.com/open-policy-agent/opa" and
-                ((.version | test("^v?[1-9]")) or (.name | startswith("golang.org/x/"))))
+                (.version | test("^v?[1-9]")) and
+                (.name | test("^(a2a-sdk|agent-client-protocol|claude-agent-sdk)(\\[|$)") | not))
             ) | not) | "\(.name) \(.version) (\(.type))"' <<<"$deps")
           [ -z "$manual" ] || skip "a person decides on PR #$pr: $manual"
 
