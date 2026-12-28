@@ -80,7 +80,10 @@ async def test_a_whole_turn_round_trips_through_a_real_subprocess(tmp_path):
     result = next(e for e in events if isinstance(e, Result))
     assert result.session_id == "sess-1"
     assert result.stop_reason == "end_turn"
+    # Two model calls, added up.
     assert result.usage["total_tokens"] == 42
+    assert result.usage["input_tokens"] == 20
+    assert result.usage["output_tokens"] == 22
 
 
 async def test_a_follow_up_turn_reuses_the_same_process_and_session(tmp_path):

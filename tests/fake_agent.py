@@ -186,10 +186,23 @@ class FakeAgent:
             )
 
         await self._update(session_id, update_agent_message_text("done"))
-        return s.PromptResponse(
-            stop_reason="end_turn",
-            usage=s.Usage(total_tokens=42, input_tokens=20, output_tokens=22),
-        )
+        await self._report_usage(session_id)
+        return s.PromptResponse(stop_reason="end_turn")
+
+    async def _report_usage(self, session_id: str) -> None:
+        """Report two model calls, to a client that said it handles them."""
+        session = getattr(self._client_capabilities, "session", None)
+        if session is None or session.token_usage is None:
+            return
+        for total, sent, received in ((30, 15, 15), (12, 5, 7)):
+            await self._update(
+                session_id,
+                s.SessionUpdateTokenUsage(
+                    usage=s.Usage(
+                        total_tokens=total, input_tokens=sent, output_tokens=received
+                    )
+                ),
+            )
 
     async def cancel(self, session_id: str, **_: Any) -> None:
         return None

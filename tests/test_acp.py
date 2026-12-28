@@ -316,6 +316,11 @@ def test_usage_update_yields_nothing():
     assert list(events_from_update(update)) == []
 
 
+def test_token_usage_yields_nothing():
+    update = s.SessionUpdateTokenUsage(usage=s.Usage(total_tokens=10))
+    assert list(events_from_update(update)) == []
+
+
 def test_non_mapping_raw_input_becomes_empty_dict():
     update = s.ToolCallStart(
         session_update="tool_call", tool_call_id="t1", title="x", raw_input="not-a-dict"
@@ -1059,3 +1064,26 @@ async def test_session_update_captures_cost():
         ),
     )
     assert client.cost_usd == 0.42
+
+
+async def test_token_usage_adds_up_within_a_turn_and_starts_over_in_the_next():
+    session = _FakeSession(PermissionDecision(request_id="x", allow=True))
+    client = _BridgeClient(session)  # type: ignore[arg-type]
+    assert client.usage is None
+
+    calls = (
+        s.Usage(total_tokens=30, input_tokens=20, output_tokens=10, thought_tokens=4),
+        s.Usage(total_tokens=12, input_tokens=5, output_tokens=7),
+    )
+    for usage in calls:
+        await client.session_update("sess", s.SessionUpdateTokenUsage(usage=usage))
+
+    assert client.usage is not None
+    assert client.usage["total_tokens"] == 42
+    assert client.usage["input_tokens"] == 25
+    assert client.usage["output_tokens"] == 17
+    # The second call left it out, so a sum would only cover the first.
+    assert client.usage["thought_tokens"] is None
+
+    client.bind(session)  # type: ignore[arg-type]
+    assert client.usage is None

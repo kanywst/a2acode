@@ -115,8 +115,8 @@ def events_from_update(
     """Map one ACP ``session/update`` to normalized backend events.
 
     Pure and side-effect free so the translation can be unit tested without a
-    live agent subprocess. ``usage_update`` yields nothing here; cost/usage is
-    folded into the terminal ``Result`` by the backend.
+    live agent subprocess. ``usage_update`` and ``token_usage`` yield nothing
+    here; cost/usage is folded into the terminal ``Result`` by the backend.
     """
     if isinstance(update, s.AgentMessageChunk):
         text = getattr(update.content, "text", None)
@@ -442,6 +442,29 @@ class _ToolCalls:
         yield start
 
 
+def _total_usage(calls: Sequence[s.Usage]) -> dict[str, Any] | None:
+    """Add up the token usage of a turn's model calls.
+
+    Only the total is required. A count that any call leaves out is left out of
+    the sum too, since a partial sum would read as the whole turn's.
+    """
+    if not calls:
+        return None
+
+    def add(counts: Sequence[int | None]) -> int | None:
+        known = [count for count in counts if count is not None]
+        return sum(known) if len(known) == len(counts) else None
+
+    return s.Usage(
+        total_tokens=sum(call.total_tokens for call in calls),
+        input_tokens=add([call.input_tokens for call in calls]),
+        output_tokens=add([call.output_tokens for call in calls]),
+        thought_tokens=add([call.thought_tokens for call in calls]),
+        cached_read_tokens=add([call.cached_read_tokens for call in calls]),
+        cached_write_tokens=add([call.cached_write_tokens for call in calls]),
+    ).model_dump()
+
+
 class _BridgeClient(Client):
     """ACP client that forwards agent output onto a BackendSession.
 
@@ -468,6 +491,7 @@ class _BridgeClient(Client):
         # we advertise. ACP paths are absolute, but we still contain them.
         self._cwd = Path(cwd).resolve()
         self.cost_usd: float | None = None
+        self._token_usage: list[s.Usage] = []
         self._terminals: dict[str, Terminal] = {}
         self._tool_calls = _ToolCalls()
 
@@ -475,6 +499,7 @@ class _BridgeClient(Client):
         """Route this connection's output to ``session`` for one turn."""
         self._session = session
         self.cost_usd = None
+        self._token_usage = []
         # Tool call ids belong to the turn that opened them.
         self._tool_calls = _ToolCalls()
 
@@ -523,9 +548,16 @@ class _BridgeClient(Client):
                 return
             if isinstance(update, s.UsageUpdate) and update.cost is not None:
                 self.cost_usd = update.cost.amount
+            elif isinstance(update, s.SessionUpdateTokenUsage):
+                self._token_usage.append(update.usage)
             for folded in self._tool_calls.feed(update):
                 for event in events_from_update(folded, self._cwd):
                     await self._session.emit(event)
+
+    @property
+    def usage(self) -> dict[str, Any] | None:
+        """Tokens of the turn so far, or None if the agent reported none."""
+        return _total_usage(self._token_usage)
 
     async def flush_tool_calls(self) -> None:
         """Emit whatever a tool call did say, for one that never went further."""
@@ -827,7 +859,7 @@ class ACPBackend:
                 cost_usd=agent.client.cost_usd,
                 # ACP reports no turn count; its usage is token-based.
                 num_turns=None,
-                usage=response.usage.model_dump() if response.usage else None,
+                usage=agent.client.usage,
                 stop_reason=response.stop_reason,
             )
         )
@@ -897,6 +929,10 @@ class ACPBackend:
                         read_text_file=True, write_text_file=True
                     ),
                     terminal=True,
+                    # An agent may only send ``token_usage`` to a client that asks.
+                    session=s.ClientSessionCapabilities(
+                        token_usage=s.TokenUsageCapabilities()
+                    ),
                 ),
             )
         except BaseException:
