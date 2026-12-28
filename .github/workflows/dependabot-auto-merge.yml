@@ -1,7 +1,7 @@
 name: Dependabot auto-merge
 
-# Merges patch and minor updates once every workflow on the pull request has
-# passed. Major updates and changes under .github/ are left for a person.
+# Merges patch and minor updates once the workflows on the pull request have passed.
+# Major updates, 0.x minors and changes under .github/ are left for a person.
 on:
   workflow_run:
     # Every workflow that runs on pull requests. The last one to finish merges.
@@ -29,6 +29,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          UPDATES: patch minor
+          # Workflows that run on every pull request.
+          REQUIRED: '["CI"]'
         run: |
           set -euo pipefail
           skip() { echo "Not merging: $1"; exit 0; }
@@ -39,7 +42,7 @@ jobs:
 
           # Merge only the commit that was tested, and only if Dependabot wrote all of it.
           [ "$(gh api "repos/$GH_REPO/pulls/$pr" --jq .head.sha)" = "$HEAD_SHA" ] || skip "PR #$pr has a newer commit"
-          commits=$(gh api "repos/$GH_REPO/pulls/$pr/commits")
+          commits=$(gh api --paginate "repos/$GH_REPO/pulls/$pr/commits" | jq -s add)
           jq -e 'all(.[]; .author.login == "dependabot[bot]" and .commit.verification.verified)' <<<"$commits" >/dev/null ||
             skip "PR #$pr has a commit that Dependabot did not sign"
 
@@ -47,16 +50,39 @@ jobs:
           files=$(gh api --paginate "repos/$GH_REPO/pulls/$pr/files" --jq '.[].filename')
           ! grep -q '^\.github/' <<<"$files" || skip "PR #$pr changes .github/"
 
-          # Every dependency has to be a patch or minor update. No update type means a person decides.
-          message=$(jq -r '.[].commit.message' <<<"$commits")
-          deps=$(grep -c '^- dependency-name:' <<<"$message" || true)
-          small=$(grep -cE '^  update-type: version-update:semver-(patch|minor)$' <<<"$message" || true)
-          [ "$deps" -gt 0 ] && [ "$deps" -eq "$small" ] || skip "$small of $deps updates in PR #$pr are patch or minor"
+          # Read the metadata block that ends the commit message, not the text above it.
+          deps=$(jq '[.[].commit.message | split("\nupdated-dependencies:\n") | select(length > 1) | last |
+            split("\n...")[0] | split("- dependency-name: ")[1:][] | {
+              name: (split("\n")[0] | gsub("[\"\u0027]"; "")),
+              version: (capture("\n  dependency-version: [\"\u0027]?(?<v>[^\"\u0027\n]+)").v // ""),
+              type: (capture("\n  update-type: version-update:semver-(?<t>[a-z]+)").t // "unknown")
+            }]' <<<"$commits")
+          [ "$(jq length <<<"$deps")" -gt 0 ] || skip "PR #$pr does not say what it updates"
 
-          # The last workflow to finish does the merge, so wait for all of them.
-          runs=$(gh api --paginate "repos/$GH_REPO/actions/runs?head_sha=$HEAD_SHA&event=pull_request" \
-            --jq '.workflow_runs[] | "\(.name): \(.status) \(.conclusion)"')
-          bad=$(grep -vE ': completed (success|skipped|neutral)$' <<<"$runs" || true)
-          [ -n "$runs" ] && [ -z "$bad" ] || skip "PR #$pr is waiting for or failed: ${bad:-no runs}"
+          # A 0.x minor may break its users, and an OPA minor may change how policies
+          # evaluate. golang.org/x stays at 0.x but keeps compatibility.
+          manual=$(jq -r --arg updates "$UPDATES" '.[] | select((
+              .type == "patch" or (
+                .type == "minor" and ($updates | contains("minor")) and
+                .name != "github.com/open-policy-agent/opa" and
+                ((.version | test("^v?[1-9]")) or (.name | startswith("golang.org/x/"))))
+            ) | not) | "\(.name) \(.version) (\(.type))"' <<<"$deps")
+          [ -z "$manual" ] || skip "a person decides on PR #$pr: $manual"
+
+          # Newest run of each workflow. The ones in REQUIRED must have passed. The rest
+          # have path filters or skip Dependabot, so they may be missing or skipped.
+          check_runs() {
+            local runs blocked
+            runs=$(gh api --paginate "repos/$GH_REPO/actions/runs?head_sha=$HEAD_SHA&event=pull_request" | jq -s 'map(.workflow_runs) | add')
+            blocked=$(jq -r --argjson required "$REQUIRED" 'group_by(.workflow_id) | map(max_by(.id)) |
+              ($required - map(select(.conclusion == "success").name) | map("\(.) has not passed")) +
+              map(select(.conclusion | IN("success", "skipped", "neutral") | not) | "\(.name) is \(.conclusion // .status)") |
+              unique | join(", ")' <<<"$runs")
+            [ -z "$blocked" ] || skip "PR #$pr: $blocked"
+          }
+          check_runs
+          # Look again in case a workflow was still being queued.
+          sleep 30
+          check_runs
 
           gh pr merge "$pr" --squash --match-head-commit "$HEAD_SHA"
