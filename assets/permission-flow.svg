@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="468" viewBox="0 0 900 468" role="img" aria-labelledby="t d">
+<title id="t">How a permission prompt pauses and resumes a task</title>
+<desc id="d">The caller sends a task and a2acode prompts the coding agent. The agent asks to run a command. a2acode pauses the task as input-required with a requestId and keeps the agent session alive. The caller replies allow with that requestId, the command runs, and the task completes. If the caller denies, the command does not run.</desc>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;font-size:16px;fill:#1f2328}
+.h{font-size:19px;font-weight:600}.s{fill:#59636e}.a{fill:#b8451f;font-weight:600}
+.bg{fill:#fff;stroke:#d1d9e0}.b{fill:#f6f8fa;stroke:#d1d9e0}.m{fill:#fdf0ea;stroke:#e07a55;stroke-width:2}
+.l{stroke:#59636e;stroke-width:2}.la{stroke:#d4623a;stroke-width:2.5}.f{fill:#59636e}.fa{fill:#d4623a}.d{stroke:#afb8c1;stroke-width:1.5;stroke-dasharray:4 5}
+@media (prefers-color-scheme:dark){text{fill:#f0f6fc}.s{fill:#9198a1}.a{fill:#ff9d7a}
+.bg{fill:#0d1117;stroke:#3d444d}.b{fill:#151b23;stroke:#3d444d}.m{fill:#2d1b15;stroke:#e07a55}
+.l{stroke:#9198a1}.la{stroke:#f0805a}.f{fill:#9198a1}.fa{fill:#f0805a}.d{stroke:#59636e}}
+</style>
+<rect class="bg" x=".5" y=".5" width="899" height="467" rx="12"/>
+<path class="d" d="M130 70V452"/>
+<path class="d" d="M450 70V452"/>
+<path class="d" d="M770 70V452"/>
+<rect class="b" x="45" y="24" width="170" height="46" rx="10"/>
+<text x="130" y="53" text-anchor="middle" class="h">Caller</text>
+<rect class="m" x="365" y="24" width="170" height="46" rx="10"/>
+<text x="450" y="53" text-anchor="middle" class="h">a2acode</text>
+<rect class="b" x="685" y="24" width="170" height="46" rx="10"/>
+<text x="770" y="53" text-anchor="middle" class="h">Coding agent</text>
+<path class="l" d="M138 112H434"/><path class="f" d="M442 112l-11 -6v12z"/><text x="290.0" y="103" text-anchor="middle">task</text>
+<path class="l" d="M458 112H754"/><path class="f" d="M762 112l-11 -6v12z"/><text x="610.0" y="103" text-anchor="middle">prompt</text>
+<path class="la" d="M762 164H466"/><path class="fa" d="M458 164l11 -6v12z"/><text x="610.0" y="155" text-anchor="middle" class="a">may I run this command?</text>
+<path class="la" d="M442 164H146"/><path class="fa" d="M138 164l11 -6v12z"/><text x="290.0" y="155" text-anchor="middle" class="a">input-required + requestId</text>
+<rect class="b" x="45" y="190" width="810" height="56" rx="10"/>
+<text x="450" y="224" text-anchor="middle">Task paused. The agent session stays alive until the caller answers.</text>
+<path class="la" d="M138 292H434"/><path class="fa" d="M442 292l-11 -6v12z"/><text x="290.0" y="283" text-anchor="middle" class="a">allow + requestId</text>
+<path class="la" d="M458 292H754"/><path class="fa" d="M762 292l-11 -6v12z"/><text x="610.0" y="283" text-anchor="middle" class="a">approved</text>
+<rect class="bg" x="690" y="308" width="160" height="28" rx="6"/><text x="770" y="326" text-anchor="middle" class="s">runs the command</text>
+<path class="l" d="M762 376H466"/><path class="f" d="M458 376l11 -6v12z"/><text x="610.0" y="367" text-anchor="middle">tool outcome, answer</text>
+<path class="l" d="M442 376H146"/><path class="f" d="M138 376l11 -6v12z"/><text x="290.0" y="367" text-anchor="middle">completed</text>
+<rect class="bg" x="45" y="406" width="810" height="38" rx="8"/>
+<text x="450" y="431" text-anchor="middle" class="s">If the caller denies, the command does not run.</text>
+</svg>
