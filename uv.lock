@@ -84,7 +84,7 @@ requires-dist = [
     { name = "a2a-sdk", extras = ["http-server", "signing"], specifier = ">=1.1,<2" },
     { name = "a2a-sdk", extras = ["sqlite"], marker = "extra == 'persistence'", specifier = ">=1.1,<2" },
     { name = "a2a-sdk", extras = ["telemetry"], marker = "extra == 'telemetry'", specifier = ">=1.1,<2" },
-    { name = "agent-client-protocol", specifier = ">=1.0.0,<2" },
+    { name = "agent-client-protocol", specifier = ">=1.0.0,<1.2" },
     { name = "claude-agent-sdk", marker = "extra == 'claude'", specifier = ">=0.2.101" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "opentelemetry-api", marker = "extra == 'telemetry'", specifier = ">=1.33" },
