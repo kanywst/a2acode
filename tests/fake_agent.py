@@ -36,10 +36,17 @@ from acp_blocks import (
 SESSIONS: list[str] = []
 
 
+class OldPromptResponse(s.PromptResponse):
+    """The prompt response before ACP 1.2, which carried the turn's usage."""
+
+    usage: s.Usage | None = None
+
+
 class FakeAgent:
     def __init__(self) -> None:
         self._conn: Any = None
         self._turns = 0
+        self._cost = 0.0
 
     async def initialize(
         self, protocol_version: int, client_capabilities=None, **_: Any
@@ -56,10 +63,22 @@ class FakeAgent:
     async def new_session(self, cwd: str, **_: Any) -> s.NewSessionResponse:
         session_id = f"sess-{len(SESSIONS) + 1}"
         SESSIONS.append(session_id)
+        self._cost = 0.0
         return s.NewSessionResponse(session_id=session_id)
 
     async def load_session(self, cwd: str, session_id: str, **_: Any) -> None:
         SESSIONS.append(f"load:{session_id}")
+        # A real agent replays the conversation before it answers.
+        for n in range(200):
+            await self._update(session_id, update_agent_message_text(f"old {n} "))
+        await self._update(
+            session_id,
+            start_tool_call("t0", "Old call", kind="read", raw_input={"path": "a"}),
+        )
+        await self._report_usage(session_id)
+        # Like the Claude adapter, it carries on from the total it had saved and
+        # does not report it on load.
+        self._cost = float(os.environ.get("FAKE_AGENT_SAVED_COST", "0"))
         return None
 
     async def prompt(self, session_id: str, prompt: list[Any], **_: Any) -> Any:
@@ -186,10 +205,46 @@ class FakeAgent:
             )
 
         await self._update(session_id, update_agent_message_text("done"))
-        return s.PromptResponse(
-            stop_reason="end_turn",
-            usage=s.Usage(total_tokens=42, input_tokens=20, output_tokens=22),
+        self._cost += 0.1
+        await self._report_cost(session_id)
+        if "oldstyle" in text:
+            return OldPromptResponse(
+                stop_reason="end_turn",
+                usage=s.Usage(total_tokens=9, input_tokens=4, output_tokens=5),
+            )
+        await self._report_usage(session_id)
+        if "both" in text:
+            return OldPromptResponse(
+                stop_reason="end_turn", usage=s.Usage(total_tokens=9)
+            )
+        return s.PromptResponse(stop_reason="end_turn")
+
+    async def _report_cost(self, session_id: str) -> None:
+        """Report what the session has cost so far, as ACP defines the field."""
+        await self._update(
+            session_id,
+            s.UsageUpdate(
+                session_update="usage_update",
+                used=10,
+                size=100,
+                cost=s.Cost(amount=self._cost, currency="USD"),
+            ),
         )
+
+    async def _report_usage(self, session_id: str) -> None:
+        """Report two model calls, to a client that said it handles them."""
+        session = getattr(self._client_capabilities, "session", None)
+        if session is None or session.token_usage is None:
+            return
+        for total, sent, received in ((30, 15, 15), (12, 5, 7)):
+            await self._update(
+                session_id,
+                s.SessionUpdateTokenUsage(
+                    usage=s.Usage(
+                        total_tokens=total, input_tokens=sent, output_tokens=received
+                    )
+                ),
+            )
 
     async def cancel(self, session_id: str, **_: Any) -> None:
         return None

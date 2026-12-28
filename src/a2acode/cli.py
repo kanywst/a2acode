@@ -110,7 +110,7 @@ def serve(
     agent_command: str | None = typer.Option(
         None,
         help="Explicit launch command for an ACP agent, overriding --agent's "
-        "preset (e.g. 'npx -y @zed-industries/claude-agent-acp').",
+        "preset (e.g. 'npx -y @agentclientprotocol/claude-agent-acp').",
     ),
     cwd: str = typer.Option(".", help="Project directory the coding agent works in."),
     host: str = typer.Option("127.0.0.1"),
