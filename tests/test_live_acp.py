@@ -100,7 +100,26 @@ async def test_a_follow_up_turn_reuses_the_same_process_and_session(tmp_path):
     # The agent counts its own turns, so "turn 2" proves the same process - and
     # the same session on it - served both, with no respawn and no session/load.
     assert text == "turn 2: done"
-    assert next(e for e in second if isinstance(e, Result)).session_id == session_id
+    result = next(e for e in second if isinstance(e, Result))
+    assert result.session_id == session_id
+    # The agent reports the session's cost so far, 0.2; this turn was half of it.
+    assert result.cost_usd == 0.1
+    assert result.usage["total_tokens"] == 42
+
+
+async def test_usage_on_the_prompt_response_still_counts(tmp_path):
+    backend = _backend(tmp_path)
+    try:
+        events = await _turn(backend, "oldstyle")
+        after = await _turn(backend, "hello")
+    finally:
+        await backend.aclose()
+
+    result = next(e for e in events if isinstance(e, Result))
+    assert result.usage["total_tokens"] == 9
+    assert result.usage["input_tokens"] == 4
+    # It belongs to its own turn, and gives way to token_usage where that is sent.
+    assert next(e for e in after if isinstance(e, Result)).usage["total_tokens"] == 42
 
 
 async def test_a_different_context_gets_its_own_process(tmp_path):
@@ -244,6 +263,19 @@ async def test_an_agent_without_load_session_says_continuity_was_lost(tmp_path):
     assert "session/load" in notice.text
 
 
+async def test_a_fresh_session_on_the_same_process_costs_its_own(tmp_path):
+    backend = _backend(tmp_path)
+    try:
+        await _turn(backend, "hello")
+        events = await _turn(backend, "hello", resume="some-other-session")
+    finally:
+        await backend.aclose()
+
+    result = next(e for e in events if isinstance(e, Result))
+    assert result.session_id == "sess-2"
+    assert result.cost_usd == 0.1
+
+
 async def test_an_agent_with_load_session_reloads_it(tmp_path):
     backend = _backend(tmp_path, FAKE_AGENT_LOAD_SESSION="1")
     try:
@@ -254,3 +286,10 @@ async def test_an_agent_with_load_session_reloads_it(tmp_path):
     assert not any(isinstance(e, Notice) for e in events)
     result = next(e for e in events if isinstance(e, Result))
     assert result.session_id == "sess-from-a-dead-process"
+
+    # The agent replayed the old conversation first; none of it is this turn's.
+    text = "".join(e.text for e in events if isinstance(e, TextDelta))
+    assert text == "turn 1: done"
+    assert not any(isinstance(e, ToolUse) for e in events)
+    assert result.usage["total_tokens"] == 42
+    assert result.cost_usd == 0.1
