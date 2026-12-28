@@ -25,7 +25,7 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from claude_agent_sdk import (
@@ -57,6 +57,7 @@ from .base import (
     ToolResult,
     ToolUse,
 )
+from .cost import SessionCosts
 from .diff import file_changes
 from .session import BackendSession
 
@@ -305,6 +306,7 @@ class ClaudeBackend:
         # keeps working the list an earlier turn built, and TaskUpdate addresses
         # a task by an id only the turn that created it saw.
         self._plans: dict[str, PlanTracker] = {}
+        self._costs = SessionCosts()
 
     def _plan_for(self, request: RunRequest) -> PlanTracker:
         context_id = request.context_id
@@ -339,6 +341,13 @@ class ClaudeBackend:
             options.max_budget_usd = self.max_budget_usd
         return options
 
+    def _charge(self, result: Result) -> Result:
+        """Price a turn: a resumed session reports its cost from the beginning."""
+        if result.cost_usd is None or result.session_id is None:
+            return result
+        grown = self._costs.grown(result.session_id, result.cost_usd)
+        return replace(result, cost_usd=grown)
+
     async def drive(self, session: BackendSession, request: RunRequest) -> None:
         async def can_use_tool(tool_name, tool_input, context):
             given = dict(tool_input or {})
@@ -358,6 +367,8 @@ class ClaudeBackend:
             await client.query(append_to_prompt(request.prompt, request.attachments))
             async for message in client.receive_response():
                 for event in events_from_message(message):
+                    if isinstance(event, Result):
+                        event = self._charge(event)
                     await session.emit(event)
                     update = plan.absorb(event)
                     if update is not None:

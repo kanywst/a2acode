@@ -111,14 +111,14 @@ async def test_usage_on_the_prompt_response_still_counts(tmp_path):
     backend = _backend(tmp_path)
     try:
         events = await _turn(backend, "oldstyle")
-        after = await _turn(backend, "hello")
+        after = await _turn(backend, "both")
     finally:
         await backend.aclose()
 
     result = next(e for e in events if isinstance(e, Result))
     assert result.usage["total_tokens"] == 9
     assert result.usage["input_tokens"] == 4
-    # It belongs to its own turn, and gives way to token_usage where that is sent.
+    # It gives way to token_usage in a turn that has both.
     assert next(e for e in after if isinstance(e, Result)).usage["total_tokens"] == 42
 
 
@@ -261,6 +261,24 @@ async def test_an_agent_without_load_session_says_continuity_was_lost(tmp_path):
 
     notice = next(e for e in events if isinstance(e, Notice))
     assert "session/load" in notice.text
+
+
+async def test_a_session_resumed_on_a_new_process_is_not_billed_twice(tmp_path):
+    backend = _backend(
+        tmp_path, FAKE_AGENT_LOAD_SESSION="1", FAKE_AGENT_SAVED_COST="0.2"
+    )
+    try:
+        for _ in range(2):
+            await _turn(backend, "hello")
+        backend._agents["ctx-1"].broken = True
+        events = await _turn(backend, "hello", resume="sess-1")
+    finally:
+        await backend.aclose()
+
+    text = "".join(e.text for e in events if isinstance(e, TextDelta))
+    assert text == "turn 1: done"
+    # The new process reports 0.3 for the session, 0.2 of it already billed.
+    assert next(e for e in events if isinstance(e, Result)).cost_usd == 0.1
 
 
 async def test_a_fresh_session_on_the_same_process_costs_its_own(tmp_path):

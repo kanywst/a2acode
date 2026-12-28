@@ -76,8 +76,9 @@ class FakeAgent:
             start_tool_call("t0", "Old call", kind="read", raw_input={"path": "a"}),
         )
         await self._report_usage(session_id)
-        self._cost = 0.5
-        await self._report_cost(session_id)
+        # Like the Claude adapter, it carries on from the total it had saved and
+        # does not report it on load.
+        self._cost = float(os.environ.get("FAKE_AGENT_SAVED_COST", "0"))
         return None
 
     async def prompt(self, session_id: str, prompt: list[Any], **_: Any) -> Any:
@@ -212,6 +213,10 @@ class FakeAgent:
                 usage=s.Usage(total_tokens=9, input_tokens=4, output_tokens=5),
             )
         await self._report_usage(session_id)
+        if "both" in text:
+            return OldPromptResponse(
+                stop_reason="end_turn", usage=s.Usage(total_tokens=9)
+            )
         return s.PromptResponse(stop_reason="end_turn")
 
     async def _report_cost(self, session_id: str) -> None:

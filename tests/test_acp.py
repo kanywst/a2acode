@@ -1071,10 +1071,16 @@ async def test_a_new_session_starts_its_cost_from_nothing():
     client = _BridgeClient(session)  # type: ignore[arg-type,abstract]
     await client.session_update("sess-1", _cost(0.4))
 
-    client.start_session()
     client.bind(session)  # type: ignore[arg-type]
     await client.session_update("sess-2", _cost(0.7))
     assert client.cost_usd == 0.7
+
+
+@pytest.mark.parametrize("agent", ["claude", "codex"])
+def test_presets_launch_the_maintained_adapters(agent):
+    # The @zed-industries packages are deprecated and never send token_usage.
+    package = ACPBackend(agent=agent).args[-1]
+    assert package.startswith("@agentclientprotocol/")
 
 
 @pytest.mark.asyncio

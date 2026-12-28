@@ -72,6 +72,7 @@ from .base import (
     ToolResult,
     ToolUse,
 )
+from .cost import SessionCosts
 from .diff import unified_diff
 from .session import BackendSession
 from .terminal import DEFAULT_OUTPUT_LIMIT, MAX_OUTPUT_LIMIT, Terminal, spawn
@@ -471,7 +472,12 @@ class _BridgeClient(Client):
     dropped, there being no caller to route it to.
     """
 
-    def __init__(self, session: BackendSession | None = None, cwd: str = ".") -> None:
+    def __init__(
+        self,
+        session: BackendSession | None = None,
+        cwd: str = ".",
+        costs: SessionCosts | None = None,
+    ) -> None:
         self._session = session
         # The library hands each notification to its own task, so nothing but
         # this orders two updates against each other - and text chunks are only
@@ -485,8 +491,7 @@ class _BridgeClient(Client):
         self._cwd = Path(cwd).resolve()
         # What the turn has cost, or None while the agent has not said.
         self.cost_usd: float | None = None
-        # The session's running cost as last reported; see _add_cost.
-        self._session_cost = 0.0
+        self._costs = costs or SessionCosts()
         self._token_usage: s.Usage | None = None
         self._response_usage: s.Usage | None = None
         self._terminals: dict[str, Terminal] = {}
@@ -545,7 +550,7 @@ class _BridgeClient(Client):
             # Kept up even between turns, or what the agent reports there would
             # be charged to the next one.
             if isinstance(update, s.UsageUpdate) and update.cost is not None:
-                self._add_cost(update.cost)
+                self._add_cost(session_id, update.cost)
             if self._session is None:
                 return
             if isinstance(update, s.SessionUpdateTokenUsage):
@@ -576,24 +581,11 @@ class _BridgeClient(Client):
             with suppress(ValueError):
                 self._response_usage = s.Usage.model_validate(result["usage"])
 
-    def start_session(self) -> None:
-        """Forget the running cost: it belongs to the session being left."""
-        self._session_cost = 0.0
-
-    def _add_cost(self, cost: s.Cost) -> None:
-        """Charge the turn with what the session's running cost grew by.
-
-        ACP reports the cost of the whole session so far, while a Result is
-        about one turn. A lower figure than the last means the agent started
-        counting again.
-        """
+    def _add_cost(self, session_id: str, cost: s.Cost) -> None:
+        """Charge the turn with what the session's running cost grew by."""
         if cost.currency.upper() != "USD":
             return
-        grown = cost.amount - self._session_cost
-        if grown < 0:
-            grown = cost.amount
-        self._session_cost = cost.amount
-        # Rounded only to drop the noise float subtraction leaves behind.
+        grown = self._costs.grown(session_id, cost.amount)
         self.cost_usd = round((self.cost_usd or 0.0) + grown, 10)
 
     async def flush_tool_calls(self) -> None:
@@ -824,6 +816,7 @@ class ACPBackend:
         # GEMINI_API_KEY, ...) it needs to authenticate.
         self.env = {**os.environ, **(env or {})}
         self._agents: dict[str, _Agent] = {}
+        self._costs = SessionCosts()
         # Serializes lookup, eviction, and spawning, so two concurrent first
         # turns in one context cannot each launch their own process.
         self._pool_lock = asyncio.Lock()
@@ -948,7 +941,7 @@ class ACPBackend:
         # The ACP Client base declares its optional methods with empty bodies,
         # which mypy reads as abstract, hence the scoped ignore. The library
         # answers "method not found" for the ones left out here.
-        client = _BridgeClient(cwd=self.cwd)  # type: ignore[abstract]
+        client = _BridgeClient(cwd=self.cwd, costs=self._costs)  # type: ignore[abstract]
         stack = AsyncExitStack()
         try:
             conn, process = await stack.enter_async_context(
@@ -991,7 +984,6 @@ class ACPBackend:
         if agent.session_id is not None and request.resume in (None, agent.session_id):
             # This process already holds the conversation.
             return agent.session_id
-        agent.client.start_session()
         if request.resume:
             if getattr(agent.capabilities, "load_session", False):
                 await agent.conn.load_session(
