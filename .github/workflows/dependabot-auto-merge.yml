@@ -49,8 +49,8 @@ jobs:
             skip "PR #$pr has a commit that Dependabot did not sign"
 
           # GITHUB_TOKEN may not change workflow files.
-          files=$(gh api --paginate "repos/$GH_REPO/pulls/$pr/files" --jq '.[].filename')
-          ! grep -q '^\.github/' <<<"$files" || skip "PR #$pr changes .github/"
+          files=$(gh api --paginate "repos/$GH_REPO/pulls/$pr/files" | jq -s add)
+          jq -e 'all(.[]; .filename | startswith(".github/") | not)' <<<"$files" >/dev/null || skip "PR #$pr changes .github/"
 
           # Read the metadata block that ends the commit message, not the text above it.
           deps=$(jq '[.[].commit.message | split("\nupdated-dependencies:\n") | select(length > 1) | last |
@@ -61,12 +61,18 @@ jobs:
             }]' <<<"$commits")
           [ "$(jq length <<<"$deps")" -gt 0 ] || skip "PR #$pr does not say what it updates"
 
+          # An image rebuilt under the same tag has no update type. Take it as a patch if
+          # the digests are all that changes.
+          digest_only=$(jq 'length > 0 and all(.[]; (.patch // "") | split("\n") |
+            (map(select(startswith("-"))[1:]) | join("\n")) as $old | (map(select(startswith("+"))[1:]) | join("\n")) as $new |
+            $old != "" and ([$old, $new] | map(gsub("@sha256:[0-9a-f]{64}"; "@")) | .[0] == .[1]))' <<<"$files")
+
           # A 0.x minor may break its users. The protocol libraries carry the permission
           # prompts and are mostly mocked in the tests, so a person takes even their
           # patches: claude-agent-sdk ships nearly everything as one.
-          manual=$(jq -r --arg updates "$UPDATES" '.[] | select((
+          manual=$(jq -r --arg updates "$UPDATES" --argjson digest_only "$digest_only" '.[] | select((
               (.name | test("^(a2a-sdk|agent-client-protocol|claude-agent-sdk)(\\[|$)") | not) and (
-                .type == "patch" or (
+                .type == "patch" or (.type == "unknown" and $digest_only) or (
                   .type == "minor" and ($updates | contains("minor")) and
                   (.version | test("^v?[1-9]"))))
             ) | not) | "\(.name) \(.version) (\(.type))"' <<<"$deps")
@@ -88,4 +94,18 @@ jobs:
           sleep 30
           check_runs
 
-          gh pr merge "$pr" --squash --match-head-commit "$HEAD_SHA"
+          check_state() {
+            local state
+            state=$(gh pr view "$pr" --json mergeStateStatus --jq .mergeStateStatus)
+            case "$state" in
+              BEHIND) skip "PR #$pr is behind the base branch and needs a rebase" ;;
+              BLOCKED) echo "::warning::PR #$pr is green, but the branch rules hold it back"; exit 0 ;;
+            esac
+          }
+          check_state
+          if ! gh pr merge "$pr" --squash --match-head-commit "$HEAD_SHA"; then
+            # Another pull request may have been merged in between.
+            sleep 10
+            check_state
+            exit 1
+          fi
