@@ -2,30 +2,30 @@
 
 # a2acode
 
-Let other agents call your coding agent. a2acode puts Claude Code, Codex, opencode, or any other [ACP](https://agentclientprotocol.com) agent behind the [A2A](https://a2aprotocol.ai/) protocol.
+a2acode is a server that lets other agents call your coding agent. It puts Claude Code, Codex, opencode, or any other [ACP](https://agentclientprotocol.com) agent behind the [A2A](https://a2aprotocol.ai/) protocol.
 
-**[Quickstart](https://kanywst.github.io/a2acode/)**: from install to your first finished call, with no API key.
+The [Quickstart](https://kanywst.github.io/a2acode/) goes from install to a finished call without an API key.
 
 [![CI](https://github.com/kanywst/a2acode/actions/workflows/ci.yml/badge.svg)](https://github.com/kanywst/a2acode/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/a2acode.svg)](https://pypi.org/project/a2acode/)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/kanywst/a2acode/blob/main/LICENSE)
 
 ![Your agent sends a task to a2acode over A2A; a2acode drives the coding agent over ACP and sends back progress, diffs, approval requests, the answer, and the cost](https://raw.githubusercontent.com/kanywst/a2acode/main/assets/overview.svg)
 
-The caller gets more than the final text:
+The caller gets:
 
-- **Progress**: tool calls and their outcomes, the plan, and the answer, streamed as they happen
-- **Diffs**: each file edit as its own artifact
-- **Approvals**: a permission prompt pauses the task until the caller answers
-- **Cost**: price, turns, and token usage, when the agent reports them
-- **Follow-ups**: the next message can continue the same conversation
+- tool calls, the plan and the answer, streamed as they happen
+- each file edit as a diff
+- permission prompts, which pause the task until the caller answers
+- price, turns and token usage, when the agent reports them
+
+The next message can continue the same conversation.
 
 ![a2acode streaming a task, then pausing on a permission prompt](https://raw.githubusercontent.com/kanywst/a2acode/main/assets/demo.gif)
 
 ## Try it
 
-You need [uv](https://docs.astral.sh/uv/). The `echo` backend repeats your prompt back, so this needs no API key:
+You need [uv](https://docs.astral.sh/uv/). a2acode runs on Python 3.11 or later, which uv downloads if it is missing. The `echo` backend repeats your prompt back, so this needs no API key:
 
 ```bash
 uvx a2acode serve --backend echo
@@ -77,8 +77,8 @@ When the agent asks for approval, the task pauses and `call` prints the command 
 
 ## Before you expose it
 
-- **Commands are not sandboxed.** An approved command runs as the server's user and can read whatever that user can.
-- **There is no caller authentication by default.** The server listens on `127.0.0.1`. Set `--auth-token-file` before opening it to a network.
+- Commands are not sandboxed. An approved command runs as the server's user and can read whatever that user can.
+- There is no caller authentication by default. The server listens on `127.0.0.1`. Set `--auth-token-file` before opening it to a network.
 
 [Deployment](https://github.com/kanywst/a2acode/blob/main/docs/deployment.md) covers the container image and authentication.
 
@@ -93,11 +93,9 @@ When the agent asks for approval, the task pauses and `call` prints the command 
 
 Run `a2acode serve --help` for every flag.
 
-## Is this the right tool?
+## Alternatives
 
-Use a2acode when the caller is another agent that speaks A2A and you want the run on your own machines. It is a small bridge: one Python package, with no sandbox or networking layer.
-
-If you want those built in, look at [a2a-serve](https://github.com/a2aproject/a2a-serve) from the A2A project. It sandboxes the agent and adds access control, networking, and chat front ends.
+a2acode has no sandbox or networking layer. If you want those built in, look at [a2a-serve](https://github.com/a2aproject/a2a-serve) from the A2A project. It sandboxes the agent and adds access control, networking, and chat front ends.
 
 ## Contributing
 
