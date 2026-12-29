@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>a2acode quickstart</title>
+<meta name="description" content="Let other agents call your coding agent. Go from install to one finished A2A call, with no API key.">
+<meta property="og:title" content="a2acode quickstart">
+<meta property="og:description" content="Let other agents call your coding agent.">
+<meta property="og:image" content="https://kanywst.github.io/a2acode/mascot.png">
+<link rel="canonical" href="https://kanywst.github.io/a2acode/">
+<link rel="icon" href="icon.png">
+<link rel="preload" href="fonts/rubik-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="main.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./"><img src="mascot.png" alt="" width="36" height="47">a2acode</a>
+  <nav><a href="#first-call">Quickstart</a><a href="#agents">Agents</a><a href="https://github.com/kanywst/a2acode">GitHub</a></nav>
+</header>
+
+<main>
+<section class="hero">
+  <div class="pitch">
+    <h1>Let other agents call your coding agent</h1>
+    <p>a2acode serves a coding agent, such as Claude Code, over A2A, a protocol agents use to send each other work. The caller sees tool progress, file diffs and permission prompts as they happen.</p>
+    <a class="go" href="#first-call">Make your first call</a>
+  </div>
+
+  <figure class="robot" data-state="waiting">
+    <svg class="plugs" viewBox="0 0 600 110" aria-hidden="true">
+      <path class="wire" d="M150 112C146 74 168 76 188 58M430 112C426 74 448 76 468 58"/>
+      <g transform="translate(200 44) rotate(42)"><path class="prong" d="M-10-34v18M10-34v18"/><path class="plug" d="M-20-16h40v18a20 20 0 0 1-40 0z"/></g>
+      <g transform="translate(480 44) rotate(42)"><path class="prong" d="M-10-34v18M10-34v18"/><path class="plug" d="M-20-16h40v18a20 20 0 0 1-40 0z"/></g>
+    </svg>
+    <div class="case">
+      <div class="screen">
+        <pre id="log" aria-live="polite"><span class="ps">$</span> a2acode call "sudo reboot"
+
+  · Echo
+<span class="ask">[input-required]</span> Permission requested
+for Bash: $ sudo reboot</pre>
+        <div class="reply">
+          <p id="question">The task is paused. Your answer?</p>
+          <div id="choices" hidden>
+            <button type="button" data-answer="allow">allow</button>
+            <button type="button" data-answer="deny">no, leave the machine up</button>
+          </div>
+          <button type="button" id="again" hidden>Ask me again</button>
+        </div>
+        <svg class="face" viewBox="0 0 200 80" aria-hidden="true">
+          <g class="waiting"><path d="M40 16v22M160 16v22M84 62h32"/></g>
+          <g class="allow"><path d="M22 38l18-22 18 22M142 38l18-22 18 22M78 52q22 24 44 0"/></g>
+          <g class="deny"><path d="M26 28h28M146 28h28M86 60h28"/></g>
+        </svg>
+      </div>
+    </div>
+    <figcaption>A replay of a run with the test backend. Nothing is rebooted.</figcaption>
+  </figure>
+</section>
+
+<section id="first-call" class="steps">
+  <h2>Make your first call</h2>
+  <p class="lead">You need two terminals and no API key. The <code>echo</code> backend stands in for a coding agent: it repeats your prompt and never runs it.</p>
+
+  <div class="step">
+    <div><h3>1. Install</h3>
+      <p>a2acode installs with <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>. If you don't have uv, install it first and open a new terminal.</p>
+      <p>If uv warns that its folder is not on your PATH, run <code>uv tool update-shell</code> and open a new terminal.</p></div>
+    <div class="term"><code class="cmd">uv tool install a2acode</code></div>
+  </div>
+
+  <div class="step">
+    <div><h3>2. Start the server</h3>
+      <p>Leave it running. It listens on your machine only, on port 9100.</p></div>
+    <div class="term"><p class="where">Terminal 1</p><code class="cmd">a2acode serve --backend echo</code>
+<pre>a2acode: backend=echo card=http://127.0.0.1:9100/
+INFO:     Started server process [24612]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:9100 (Press CTRL+C to quit)</pre></div>
+  </div>
+
+  <div class="step">
+    <div><h3>3. Send a task</h3>
+      <p><code>call</code> is a small A2A client. It prints the task's id, each step the agent takes, the answer, and how the task ended.</p>
+      <p><code>[completed]</code> means your call worked.</p></div>
+    <div class="term"><p class="where">Terminal 2</p><code class="cmd">a2acode call "fix the failing test"</code>
+<pre>task 69086d58-7212-4e0b-8d16-02f4baca05db
+context 8375c0be-e03d-4b58-9dcd-87768e4c796d
+
+  · Echo
+  · <span class="ok">✓</span> Echo
+fix the failing test
+<span class="ok">[completed]</span> $0.0 · 1.0 turns</pre></div>
+  </div>
+
+  <details>
+    <summary>Got a 404 or a connection error?</summary>
+    <p>Another program may be using port 9100. Stop the server, then pick a different port for both commands:</p>
+    <div class="term"><code class="cmd">a2acode serve --backend echo --port 9200</code></div>
+    <div class="term"><code class="cmd">a2acode call "fix the failing test" --url http://127.0.0.1:9200/</code></div>
+  </details>
+</section>
+
+<section class="steps">
+  <h2>Answer a permission prompt</h2>
+  <div class="step">
+    <div>
+      <p>When an agent wants approval, the task stops and waits for the caller. The echo backend asks whenever the prompt contains <code>sudo</code>, so you can try it safely.</p>
+      <p>Your terminal prints the command to answer with. Copy everything after <code>reply:</code> and run it. The ids tie your answer to this one prompt.</p>
+      <p><code>allow</code> approves. To refuse, replace it with <code>deny</code> or a reason, such as <code>no, leave the machine up</code>.</p>
+    </div>
+    <div class="term"><p class="where">Terminal 2</p><code class="cmd">a2acode call "sudo reboot"</code>
+<pre>task ad0a9c91-f586-4832-99cf-c8020cc82a25
+context 551fdf59-dd65-4726-a5d2-b0d653bb959e
+
+  · Echo
+<span class="ask">[input-required]</span> Permission requested for Bash: $ sudo reboot
+  reply: a2acode call "allow" --task ad0a9c91-… --context 551fdf59-… --request f606067d… --url http://localhost:9100/
+  (or "deny" to refuse)</pre></div>
+  </div>
+</section>
+
+<section class="steps">
+  <h2>What a coding agent adds</h2>
+  <p class="lead">A coding agent also reports its plan and its edits. This output is from the small agent a2acode is tested with; yours prints the same shapes.</p>
+  <dl class="run">
+    <div><dt>The plan, updated as steps finish</dt><dd><pre>[plan]
+- [x] look
+- [&gt;] fix</pre></dd></div>
+    <div><dt>Each tool as it starts</dt><dd><pre>· Write calc.py</pre></dd></div>
+    <div><dt>Each file edit, as a diff</dt><dd><pre>[calc.py]
+--- a/calc.py
++++ b/calc.py
+@@ -1 +1 @@
+-a
++b</pre></dd></div>
+    <div><dt>Whether the tool succeeded</dt><dd><pre>· <span class="ok">✓</span> Write calc.py</pre></dd></div>
+    <div><dt>The answer, then the cost if the agent reports it</dt><dd><pre>turn 1: done
+<span class="ok">[completed]</span> $0.1</pre></dd></div>
+  </dl>
+</section>
+
+<section id="agents" class="steps">
+  <h2>Use your coding agent</h2>
+  <p class="lead">Stop the echo server with Ctrl+C and start one of these in your project folder. Then use <code>a2acode call</code> as before.</p>
+  <p class="warn"><strong>Commands are not sandboxed.</strong> Once you approve a command, it runs as your user and can read whatever you can.</p>
+
+  <div class="step">
+    <div><h3>Claude Code</h3><p>Needs Node.js 22 or later and an Anthropic API key. Put your key in place of the dots.</p></div>
+    <div class="term"><code class="cmd">export ANTHROPIC_API_KEY=...
+a2acode serve</code></div>
+  </div>
+  <div class="step">
+    <div><h3>Codex</h3><p>Needs Node.js and an OpenAI credential in the environment you start the server from.</p></div>
+    <div class="term"><code class="cmd">a2acode serve --agent codex</code></div>
+  </div>
+  <div class="step">
+    <div><h3>opencode</h3><p>Needs opencode installed and set up.</p></div>
+    <div class="term"><code class="cmd">a2acode serve --agent-command "opencode acp"</code></div>
+  </div>
+</section>
+
+<section class="steps">
+  <h2>Connect another agent</h2>
+  <div class="step">
+    <div>
+      <p>Give any A2A client this address: <code>http://127.0.0.1:9100/</code></p>
+      <p>The client reads the agent card there, which says what the agent can do and how to call it. Print it to see for yourself.</p>
+      <p>Only programs on your machine can reach it. Before you open it to a network, <a href="https://github.com/kanywst/a2acode/blob/main/docs/deployment.md#require-a-token">require a token</a>.</p>
+    </div>
+    <div class="term"><p class="where">Terminal 2</p><code class="cmd">a2acode card</code></div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <img src="mascot.png" alt="" width="110" height="144" loading="lazy">
+  <p>Other agents, authentication, containers and the full permission rules are in the <a href="https://github.com/kanywst/a2acode#readme">README</a>.</p>
+</footer>
+</body>
+</html>

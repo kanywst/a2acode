@@ -4,6 +4,8 @@
 
 Let other agents call your coding agent. a2acode puts Claude Code, Codex, opencode, or any other [ACP](https://agentclientprotocol.com) agent behind the [A2A](https://a2aprotocol.ai/) protocol.
 
+**[Quickstart](https://kanywst.github.io/a2acode/)**: from install to your first finished call, with no API key.
+
 [![CI](https://github.com/kanywst/a2acode/actions/workflows/ci.yml/badge.svg)](https://github.com/kanywst/a2acode/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/a2acode.svg)](https://pypi.org/project/a2acode/)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/)
