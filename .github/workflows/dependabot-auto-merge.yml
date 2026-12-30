@@ -52,13 +52,28 @@ jobs:
           files=$(gh api --paginate "repos/$GH_REPO/pulls/$pr/files" | jq -s add)
           jq -e 'all(.[]; .filename | startswith(".github/") | not)' <<<"$files" >/dev/null || skip "PR #$pr changes .github/"
 
-          # Read the metadata block that ends the commit message, not the text above it.
-          deps=$(jq '[.[].commit.message | split("\nupdated-dependencies:\n") | select(length > 1) | last |
+          # Read the metadata block that ends the commit message. It has no update type for an
+          # indirect dependency, so work that out from the "from X to Y" line, and only when
+          # both are plain x.y.z, Y is the newer one and matches the metadata.
+          deps=$(jq 'def semver: capture("^v?(?<a>[0-9]+)\\.(?<b>[0-9]+)\\.(?<c>[0-9]+)$") | map_values(tonumber) | [.a, .b, .c];
+            [.[].commit.message | split("\nupdated-dependencies:\n") | select(length > 1) |
+            (.[0] | split("\n")) as $text | last |
             split("\n...")[0] | split("- dependency-name: ")[1:][] | {
               name: (split("\n")[0] | gsub("[\"\u0027]"; "")),
               version: (capture("\n  dependency-version: [\"\u0027]?(?<v>[^\"\u0027\n]+)").v // ""),
-              type: (capture("\n  update-type: version-update:semver-(?<t>[a-z]+)").t // "unknown")
-            }]' <<<"$commits")
+              type: (capture("\n  update-type: version-update:semver-(?<t>[a-z]+)").t // "unknown"),
+              indirect: test("\n  dependency-type: indirect(\n|$)")
+            } | . as $dep |
+            if .type == "unknown" and .indirect then
+              .type = ([$text[] | capture("^(Bumps|Updates) [\\[`]?(?<n>[^]`\\s]+)[]`]?(\\([^)\\s]*\\))? from (?<from>\\S+) to (?<to>\\S+?)\\.?$") |
+                select(.n == $dep.name) | {from, to}] | unique |
+                if length == 1 and .[0].to == $dep.version then
+                  ([.[0].from, .[0].to | [semver]] | if any(.[]; length == 0) then "unknown" else
+                    map(.[0]) | . as [$x, $y] |
+                    if $y <= $x then "unknown" elif $x[0] != $y[0] then "major" elif $x[1] != $y[1] then "minor" else "patch" end
+                  end)
+                else "unknown" end)
+            else . end]' <<<"$commits")
           [ "$(jq length <<<"$deps")" -gt 0 ] || skip "PR #$pr does not say what it updates"
 
           # An image rebuilt under the same tag has no update type. Take it as a patch if
